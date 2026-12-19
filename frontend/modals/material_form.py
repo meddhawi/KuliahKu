@@ -23,7 +23,8 @@ def _render_add_material_body() -> None:
     with st.form("modal_add_pdf"):
         course_id = st.selectbox(state.tr("common.course"), c_ids, index=c_idx, format_func=names.get)
         title = st.text_input(state.tr("library.module_title"), placeholder=state.tr("library.module_placeholder"))
-        uploaded = st.file_uploader(state.tr("library.upload_label"), type=["pdf"])
+        uploaded = st.file_uploader(state.tr("library.upload_label"))
+        st.caption(state.tr("library.pdf_auto_hint"))
         c1, c2 = st.columns(2)
         page_count = c1.number_input(state.tr("library.page_count_est"), min_value=1, value=10, step=1)
         sample_page = c2.number_input(state.tr("library.sample_page"), min_value=1, value=1, step=1)
@@ -49,7 +50,8 @@ def _render_add_material_body() -> None:
     if submitted:
         try:
             fname = uploaded.name if uploaded is not None else ""
-            fsize = uploaded.size if uploaded is not None else 0
+            raw_bytes = uploaded.getvalue() if uploaded is not None else None
+            fsize = len(raw_bytes) if raw_bytes is not None else 0
             mat_service.create_material(
                 course_id=course_id,
                 title=title,
@@ -60,6 +62,7 @@ def _render_add_material_body() -> None:
                 sample_quote=sample_quote,
                 study_status=study_status,
                 can_index=bool(can_index),
+                pdf_bytes=raw_bytes,
             )
         except DomainError as err:
             st.error(i18n.translate_error(str(err), lang))
@@ -82,6 +85,7 @@ def _render_edit_material_body(material_id: int) -> None:
     with st.form(f"modal_edit_pdf_{material_id}"):
         course_id = st.selectbox(state.tr("common.course"), c_ids, index=c_idx, format_func=names.get)
         title = st.text_input(state.tr("library.module_title"), value=mat.title)
+        uploaded = st.file_uploader(state.tr("library.upload_replace_label"))
         c1, c2 = st.columns(2)
         page_count = c1.number_input(state.tr("library.page_count"), min_value=1, value=max(1, mat.page_count), step=1)
         sample_page = c2.number_input(state.tr("library.sample_page"), min_value=1, value=max(1, mat.sample_page), step=1)
@@ -103,6 +107,8 @@ def _render_edit_material_body(material_id: int) -> None:
         st.rerun()
     if submitted:
         try:
+            raw_bytes = uploaded.getvalue() if uploaded is not None else None
+            fname = uploaded.name if uploaded is not None else mat.filename
             mat_service.update_material(
                 material_id=material_id,
                 course_id=course_id,
@@ -112,6 +118,8 @@ def _render_edit_material_body(material_id: int) -> None:
                 sample_quote=sample_quote,
                 study_status=study_status,
                 can_index=bool(can_index),
+                pdf_bytes=raw_bytes,
+                filename=fname,
             )
         except DomainError as err:
             st.error(i18n.translate_error(str(err), lang))

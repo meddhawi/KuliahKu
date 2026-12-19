@@ -54,6 +54,16 @@ class Material:
     created_at: str
     study_status: str = "Belum dibuka"
     can_index: bool = True
+    chunk_count: int = 0
+
+
+@dataclass(frozen=True)
+class MaterialChunk:
+    id: int
+    material_id: int
+    page_number: int
+    chunk_index: int
+    content: str
 
 
 @dataclass(frozen=True)
@@ -71,8 +81,11 @@ class TaskReference:
 @dataclass(frozen=True)
 class SearchHit:
     material: Material
-    score: int
+    score: float
     matched_terms: tuple[str, ...]
+    page_number: int = 1
+    quote: str = ""
+    source_mode: str = "sample"
 
 
 @dataclass(frozen=True)

@@ -13,21 +13,34 @@ from frontend import i18n, state
 from frontend.components import shadcn_ui as sdui
 
 
-def _render_source_preview_body(material: Material, task_id: Optional[int] = None) -> None:
+def _render_source_preview_body(
+    material: Material,
+    task_id: Optional[int] = None,
+    page_number: Optional[int] = None,
+    quote: Optional[str] = None,
+    source_mode: Optional[str] = None,
+) -> None:
     lang = state.get_lang()
-    mode_label = state.tr("source.mode_sample") if material.is_sample else state.tr("source.mode_meta")
-    meta_line = state.tr("source.meta_line", course=material.course_name, page=material.sample_page, mode=mode_label)
+    shown_page = page_number if page_number is not None else material.sample_page
+    shown_quote = quote if quote is not None else material.sample_quote
+    if source_mode == "pdf" or (source_mode is None and material.chunk_count > 0):
+        mode_label = state.tr("source.mode_pdf")
+    elif material.is_sample:
+        mode_label = state.tr("source.mode_sample")
+    else:
+        mode_label = state.tr("source.mode_meta")
+    meta_line = state.tr("source.meta_line", course=material.course_name, page=shown_page, mode=mode_label)
     st.markdown(
         f"<div class='kk-task-meta' style='font-size:0.82rem; margin-top:-0.4rem;'>{escape(meta_line)}</div>",
         unsafe_allow_html=True,
     )
-    has_quote = bool(material.sample_quote.strip())
-    quote_display = material.sample_quote if has_quote else state.tr("source.no_quote")
+    has_quote = bool((shown_quote or "").strip())
+    quote_display = shown_quote if has_quote else state.tr("source.no_quote")
     st.markdown(
         "<div class='kk-source-sheet'>"
         f"<div class='kk-source-title'>{escape(material.title)}</div>"
         f"<span class='kk-source-highlight'>{escape(quote_display)}</span>"
-        f"<div class='kk-source-page-foot'>{escape(state.tr('source.page_foot', page=material.sample_page, total=material.page_count))}</div>"
+        f"<div class='kk-source-page-foot'>{escape(state.tr('source.page_foot', page=shown_page, total=material.page_count))}</div>"
         "</div>",
         unsafe_allow_html=True,
     )
@@ -66,8 +79,8 @@ def _render_source_preview_body(material: Material, task_id: Optional[int] = Non
                 material_id=material.id,
                 course_name=material.course_name,
                 material_title=material.title,
-                page_number=material.sample_page,
-                quote=material.sample_quote,
+                page_number=shown_page,
+                quote=shown_quote,
             )
         except DomainError as err:
             st.error(i18n.translate_error(str(err), lang))
@@ -81,5 +94,17 @@ def _render_source_preview_body(material: Material, task_id: Optional[int] = Non
             st.rerun()
 
 
-def open_source_preview_modal(material: Material, task_id: Optional[int] = None) -> None:
-    st.dialog(state.tr("source.dialog"))(_render_source_preview_body)(material, task_id)
+def open_source_preview_modal(
+    material: Material,
+    task_id: Optional[int] = None,
+    page_number: Optional[int] = None,
+    quote: Optional[str] = None,
+    source_mode: Optional[str] = None,
+) -> None:
+    st.dialog(state.tr("source.dialog"))(_render_source_preview_body)(
+        material,
+        task_id=task_id,
+        page_number=page_number,
+        quote=quote,
+        source_mode=source_mode,
+    )

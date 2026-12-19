@@ -21,7 +21,8 @@ _SELECT_MATERIAL = """
         m.study_status,
         m.can_index,
         m.is_sample,
-        m.created_at
+        m.created_at,
+        (SELECT COUNT(*) FROM material_chunks mc WHERE mc.material_id = m.id) AS chunk_count
     FROM materials m
     JOIN courses c ON c.id = m.course_id
 """
@@ -43,6 +44,7 @@ def _to_material(row: sqlite3.Row) -> Material:
         created_at=row["created_at"],
         study_status=row["study_status"] or "Belum dibuka",
         can_index=bool(row["can_index"]),
+        chunk_count=int(row["chunk_count"] or 0),
     )
 
 

@@ -67,7 +67,15 @@ def render() -> None:
         return
 
     for mat in mats:
-        chip = state.tr("library.chip_sample") if mat.is_sample else state.tr("library.chip_meta")
+        if mat.chunk_count > 0:
+            chip = state.tr("library.chip_indexed", chunks=mat.chunk_count)
+            chip_variant = "default"
+        elif mat.is_sample:
+            chip = state.tr("library.chip_sample")
+            chip_variant = "secondary"
+        else:
+            chip = state.tr("library.chip_meta")
+            chip_variant = "outline"
         license_badge = (
             (state.tr("library.license_allowed"), "outline")
             if mat.can_index
@@ -76,7 +84,7 @@ def render() -> None:
         badge_items = [
             (mat.course_name, "default"),
             ("PDF", "outline"),
-            (chip, "secondary"),
+            (chip, chip_variant),
             license_badge,
             (state.tr("library.pages_short", pages=mat.page_count), "outline"),
         ]

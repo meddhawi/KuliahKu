@@ -81,16 +81,26 @@ def render() -> None:
         )
         return
 
-    for hit in hits:
+    for hit_idx, hit in enumerate(hits):
         mat = hit.material
-        highlighted = formatters.highlight_terms_html(mat.sample_quote, hit.matched_terms)
-        page_meta = state.tr("search.page_meta", course=mat.course_name, page=mat.sample_page)
+        quote_text = hit.quote or mat.sample_quote
+        page_num = hit.page_number or mat.sample_page
+        mode_label = state.tr("source.mode_pdf" if hit.source_mode == "pdf" else "source.mode_sample")
+        highlighted = formatters.highlight_terms_html(quote_text, hit.matched_terms)
+        page_meta = state.tr("search.page_meta", course=mat.course_name, page=page_num, mode=mode_label)
+        hit_key = f"{mat.id}_{page_num}_{hit_idx}"
         with st.container(border=True):
-            sdui.badge(page_meta, variant="secondary", key=f"search_badge_{mat.id}")
+            sdui.badge(page_meta, variant="secondary", key=f"search_badge_{hit_key}")
             st.markdown(
                 f"<div class='kk-item-title'>{escape(mat.title)}</div>"
                 f"<div class='kk-quote-body'>{highlighted}</div>",
                 unsafe_allow_html=True,
             )
-            if sdui.button(state.tr("search.view_source"), key=f"res_prev_{mat.id}", variant="link", size="sm"):
-                open_source_preview_modal(mat, task_id=st.session_state["search_task_id"])
+            if sdui.button(state.tr("search.view_source"), key=f"res_prev_{hit_key}", variant="link", size="sm"):
+                open_source_preview_modal(
+                    mat,
+                    task_id=st.session_state["search_task_id"],
+                    page_number=page_num,
+                    quote=quote_text,
+                    source_mode=hit.source_mode,
+                )

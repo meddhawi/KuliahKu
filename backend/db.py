@@ -105,6 +105,15 @@ def initialize(db_path=None) -> None:
             )
         """)
         conn.execute("""
+            CREATE TABLE IF NOT EXISTS material_chunks (
+                id INTEGER PRIMARY KEY,
+                material_id INTEGER NOT NULL REFERENCES materials(id) ON DELETE CASCADE,
+                page_number INTEGER NOT NULL CHECK (page_number >= 1),
+                chunk_index INTEGER NOT NULL DEFAULT 0,
+                content TEXT NOT NULL CHECK (length(trim(content)) > 0)
+            )
+        """)
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS task_references (
                 id INTEGER PRIMARY KEY,
                 task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
@@ -143,6 +152,7 @@ def initialize(db_path=None) -> None:
         # Indeks untuk mempercepat filter dan pengurutan
         conn.execute("CREATE INDEX IF NOT EXISTS idx_tasks_course_status ON tasks(course_id, status)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_materials_course ON materials(course_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_material_chunks_mat_page ON material_chunks(material_id, page_number)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_task_refs_task ON task_references(task_id)")
 
         conn.executemany(

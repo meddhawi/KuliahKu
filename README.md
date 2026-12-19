@@ -1,20 +1,18 @@
 # KuliahKu
 
-Aplikasi pelacak tugas kuliah dan referensi materi lokal berbasis **Python + Streamlit + SQLite** (`streamlit-shadcn-ui` untuk komponen antarmuka modern).
+Aplikasi web lokal pelacak tugas perkuliahan dan pencarian materi PDF berbasis sumber (**Python + Streamlit + SQLite + PyMuPDF + `streamlit-shadcn-ui`**), dikembangkan oleh **Kelompok 4 / IF704** (Universitas Siber Asia).
 
 Untuk demo UTS, pilih **PPPTIK**, tambahkan **Ringkas modul** dengan tenggat WIB, lalu jalankan ulang aplikasi. Pilih kembali **PPPTIK** dan ubah status tugas dari **To Do** ke **Completed**. Muat ulang halaman untuk memeriksa hasilnya.
 
-## Fitur saat ini (Prototipe V3)
+## Fitur saat ini (MVP 1–4 Proposal Tugas 1)
 
-- **Login demo & sesi persisten:** Halaman login full-screen (Masuk / Daftar, tombol demo Google & GitHub) tercatat di tabel `users` tanpa menyimpan kolom kata sandi. Sesi login, halaman aktif, dan opsi *Ingat saya* tersimpan di tabel `meta` SQLite hingga pengguna klik **Keluar**.
-- **Agenda & Beranda:** Ringkasan progres kuliah, KPI card, grafik beban tugas per mata kuliah, dan daftar tugas terdekat.
-- **Daftar Tugas:** Filter mata kuliah, status (termasuk **Terlambat**), pencarian teks, urutan **Tenggat terdekat** atau **Prioritas (bobot ÷ sisa hari)**, tampilan **Kartu** & **Tabel**, serta dukungan **jenis penilaian**, **bobot nilai (%)**, dan **tautan sumber (`http://`/`https://`)**.
-- **Mata Kuliah:** CRUD mata kuliah dengan warna penanda, distribusi tugas, dan proteksi hapus bila masih memiliki tugas/materi.
-- **Pustaka Materi:** Metadata berkas PDF (batas 20 MB), **status pemahaman** (*Belum dibuka*, *Sudah dibaca*, *Sudah dipahami*), penanda lisensi **Boleh diindeks / Hanya referensi**, edit, hapus, dan pratinjau kutipan contoh.
-- **Pencarian Materi:** Pencarian kata kunci tepat (whole-word matching) dengan skor peringkat dan sorotan kutipan yang aman dari HTML injection. Materi bertanda *Hanya referensi* otomatis dikecualikan.
-- **Tema & Bahasa:** Toggle tema gelap/terang (sinkron ke komponen `streamlit-shadcn-ui` Shadow DOM; mode `system`/`light`/`dark`) dan toggle bahasa **Indonesia / English** yang tersimpan di SQLite.
+- **MVP 1 — Pencatatan Mata Kuliah & Tugas:** CRUD mata kuliah (dengan warna penanda & proteksi hapus) dan tugas lengkap dengan catatan, **jenis penilaian**, **bobot nilai (%)**, **tautan sumber (`http://`/`https://`)**, tenggat WIB (atau *Belum terkonfirmasi*), serta perubahan status & buka kembali tugas selesai.
+- **MVP 2 — Daftar Tugas, Filter & Progres:** Filter per mata kuliah, status (termasuk **Terlambat**), pencarian teks, urutan **Tenggat terdekat** atau **Prioritas (bobot ÷ sisa hari)**, tampilan **Kartu** & **Tabel**, KPI card, dan grafik progres.
+- **MVP 3 — Pustaka & Ekstraksi Teks PDF Nyata (`PyMuPDF`):** Unggah berkas `.pdf` berbasis teks (maks. 20 MB) untuk membaca jumlah halaman asli dan memecah teks per halaman ke tabel `material_chunks` SQLite. Berkas non-PDF, rusak, terkunci, atau **PDF pindaian/tanpa teks** ditolak dengan penjelasan tanpa merusak data tersimpan. Menghapus materi otomatis menghapus seluruh potongan indeksnya (`ON DELETE CASCADE`). Mendukung **status pemahaman** (*Belum dibuka*, *Sudah dibaca*, *Sudah dipahami*) dan penanda lisensi **Boleh diindeks / Hanya referensi**.
+- **MVP 4 — Pencarian Materi Hybrid & Rujukan Halaman Sumber:** Mencari pada potongan teks PDF terindeks (serta kompatibel dengan kutipan contoh PPT bila belum ada berkas PDF) menggunakan skor hybrid (**BM25-IDF + normalisasi istilah ID/EN + kemiripan vektor n-gram**) dengan ambang batas relevansi. Menampilkan maksimal 3 kutipan beserta nomor halaman sumber asli, sorotan aman dari HTML injection, pesan **"Materi belum ditemukan"** untuk pertanyaan di luar cakupan, dan simpan kutipan langsung ke tugas.
+- **Antarmuka & Preferensi:** Halaman login demo full-screen (tercatat di tabel `users` tanpa kolom kata sandi), sesi login/halaman aktif/*Ingat saya* persisten, toggle tema gelap/terang (sinkron ke komponen `streamlit-shadcn-ui`), dan bahasa **Indonesia / English**.
 
-> **Keterbatasan prototipe saat ini:** Login bersifat akses bebas untuk kebutuhan demo (bukan autentikasi produksi). Kutipan PDF dan pencarian masih menggunakan **simulasi kutipan contoh**; ekstraksi teks PDF otomatis dan pencarian semantik direncanakan untuk tahap pasca-UTS.
+> **Catatan transparan:** Login bersifat akses bebas lokal (bukan autentikasi produksi). Untuk menjaga aplikasi ringan dan berjalan cepat tanpa unduhan model >1 GB di laptop mahasiswa, pencarian memakai mesin hybrid lokal (BM25 + jembatan istilah ID/EN + vektor n-gram) atas teks hasil ekstraksi `PyMuPDF` daripada model berat `Sentence Transformers`.
 
 ## Struktur folder
 
@@ -22,21 +20,23 @@ Untuk demo UTS, pilih **PPPTIK**, tambahkan **Ringkas modul** dengan tenggat WIB
 KuliahKu/
 ├── app.py                   # Entrypoint tipis Streamlit
 ├── storage.py               # Facade kompatibilitas mundur ke paket backend
-├── requirements.txt         # Dependensi Python (streamlit>=1.60, watchdog>=6, streamlit-shadcn-ui>=1.6)
-├── .streamlit/config.toml   # Tema dasar light & server runOnSave = true
+├── requirements.txt         # Dependensi Python
+├── .streamlit/config.toml   # Tema dasar & server runOnSave = true
 ├── backend/                 # Lapisan domain & SQLite (tanpa impor streamlit)
 │   ├── config.py, db.py, errors.py, models.py
-│   ├── repositories/        # Query SQLite (courses, tasks, materials, references, meta, users)
-│   └── services/            # Validasi, logika bisnis, prioritas, pencarian, seed, settings, auth
+│   ├── repositories/        # Query SQLite (courses, tasks, materials, chunks, references, meta, users)
+│   └── services/            # Validasi, ekstraksi PDF (PyMuPDF), pencarian hybrid, seed, settings, auth
 ├── frontend/                # Lapisan UI Streamlit (tanpa impor sqlite3)
 │   ├── state.py, i18n.py, formatters.py, theme.py
 │   ├── components/          # Komponen atomik (shadcn_ui, theme_toggle, task_card, layout, badges)
-│   ├── modals/              # Modal tambah/edit/detail tugas, materi, mata kuliah, pratinjau sumber
+│   ├── modals/              # Modal tugas, materi PDF, mata kuliah, pratinjau halaman sumber
 │   └── pages/               # login, beranda, tugas, mata_kuliah, pustaka, pencarian
-├── tests/                   # Unit test backend & AppTest UI
+├── sample_pdfs/             # 3 modul PDF uji orisinal (5 halaman/berkas) untuk pengujian & demo
+├── tests/                   # Unit test, AppTest UI, dan evaluasi 25 kueri Proposal T1
 │   ├── test_backend.py
-│   └── test_app.py
-├── docs/uts/                # Kerangka pengujian & presentasi UTS
+│   ├── test_app.py
+│   └── test_pdf_eval.py
+├── docs/uts/                # Lembar pengujian manual & kerangka presentasi UTS
 └── knowledge-bank/          # Dokumentasi rancangan dan status handoff
 ```
 
@@ -51,27 +51,40 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-Di Windows PowerShell, buat lingkungan dengan `py -3.11 -m venv .venv` dan aktifkan dengan `.\.venv\Scripts\Activate.ps1`. Buka alamat lokal yang dicetak Streamlit (`http://localhost:8501`). Perubahan kode Python otomatis terdeteksi berkat `watchdog` dan `runOnSave = true`.
+Di Windows PowerShell, buat lingkungan dengan `py -3.11 -m venv .venv` dan aktifkan dengan `.\.venv\Scripts\Activate.ps1`. Buka `http://localhost:8501`. Untuk mencoba unggah PDF nyata langsung di aplikasi, gunakan 3 berkas contoh orisinal di folder `sample_pdfs/`.
 
-SQLite menyimpan data lokal di `data/kuliahku.sqlite3`. Migrasi kolom baru berjalan otomatis secara aditif tanpa menghapus data yang sudah ada. Untuk memuat ulang data contoh sesuai PPT (4 mata kuliah, 8 tugas, 6 materi), gunakan tombol **Atur ulang demo** pada footer aplikasi (tidak menghapus tabel `users`).
-
-## Menjalankan pengujian otomatis
+## Pengujian otomatis & Evaluasi 25 Kueri (Proposal T1)
 
 ```sh
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-Catatan: Hasil uji otomatis menggunakan basis data sementara (`tempfile`) sehingga tidak mengubah `data/kuliahku.sqlite3`. Bukti uji manual UTS-01 dan UTS-02 tetap dicatat pada [docs/uts/pengujian.md](docs/uts/pengujian.md).
+Ringkasan hasil pengujian otomatis pada 3 PDF uji (`sample_pdfs/`, 5 halaman per modul):
+- **Unit test & AppTest (`test_backend.py`, `test_app.py`, `test_pdf_eval.py`):** 21/21 lulus pada DB sementara (tidak mengubah `data/kuliahku.sqlite3`).
+- **20 pertanyaan berjawaban (Target T1: ≥ 16/20 di Top-3):** **19/20 (95%)** tepat pada nomor halaman sumber (Top-1: 19/20).
+- **5 pertanyaan tanpa jawaban (Target T1: ≥ 4/5 → *"Materi belum ditemukan"*):** **5/5 (100%)** ditolak bersih.
+- **Berkas tidak sesuai:** PDF pindaian/tanpa teks, `.txt`, dan `.pdf` rusak ditolak dengan pesan jelas tanpa merusak data tersimpan.
 
-## Pembagian pekerjaan di GitHub
+## Versi & Lisensi Pustaka Utama
+
+| Pustaka | Versi teruji | Lisensi | Peran |
+|---|---|---|---|
+| `streamlit` | `1.68.0` | Apache-2.0 | Antarmuka web lokal |
+| `streamlit-shadcn-ui` | `1.6.0` | MIT | Komponen UI (kartu KPI, badge, tabel, grafik, tombol) |
+| `watchdog` | `7.1.1` | Apache-2.0 | Auto-reload saat perubahan berkas |
+| `pymupdf` | `2.3` | Dual Licensed (GNU AGPL-3.0 / Artifex Commercial) | Ekstraksi teks & nomor halaman PDF |
+| `numpy` | `2.5.5` | BSD-3-Clause | Dependensi numerik |
+
+## Anggota Kelompok 4 (IF704)
 
 Repositori aplikasi: `https://github.com/meddhawi/KuliahKu`
 
-| Issue | Berkas utama | Pekerjaan anggota dan kriteria selesai |
+| Nama | NIM | Peran utama (Proposal T1) |
 |---|---|---|
-| 1 · Penyimpanan tugas | [storage.py](storage.py), `backend/` | Periksa migrasi, seed, dan persistensi di laptop lain. Coba tenggat kosong serta buka kembali tugas selesai. |
-| 2 · Alur input dan daftar | [app.py](app.py), `frontend/` | Coba form judul kosong, bobot/jenis penilaian, tautan sumber, filter terlambat, dan urutan prioritas. |
-| 3 · Dua uji awal | [Lembar pengujian](docs/uts/pengujian.md) | Jalankan UTS-01 dan UTS-02 pada commit yang sama. Isi hasil aktual dan lampirkan bukti yang dapat dibuka. |
-| 4 · Presentasi dan demo | [Kerangka presentasi](docs/uts/demo.md) | Gunakan bukti dari issue 3, isi kontribusi aktual, ekspor PDF, dan rekam video 3–6 menit. |
+| Medhawi | `240401010108` | Ketua: kebutuhan, koordinasi pekerjaan, integrasi |
+| Robi Setia Permadi | `230401010102` | Antarmuka, formulir tugas, dasbor, tampilan hasil pencarian |
+| Hardiansyah | `230401010094` | Penyimpanan data, pengelolaan tugas, unggah dokumen |
+| Arya Gesang Kalpataru Mulya | `250401020074` | Ekstraksi PDF dan pencarian materi beserta halaman sumber |
+| Deni Rismanto | `230401010301` | Pengujian, panduan penggunaan, bahan presentasi & pameran |
 
-Lihat [knowledge-bank/README.md](knowledge-bank/README.md) dan [knowledge-bank/status-dan-handoff.md](knowledge-bank/status-dan-handoff.md) untuk rancangan lengkap serta status terbaru.
+Lihat [docs/uts/pengujian.md](docs/uts/pengujian.md), [docs/uts/demo.md](docs/uts/demo.md), dan [knowledge-bank/status-dan-handoff.md](knowledge-bank/status-dan-handoff.md) untuk kelengkapan UTS dan status terbaru.

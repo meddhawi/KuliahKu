@@ -168,6 +168,7 @@ def materials(course_id=None):
             "sample_quote": m.sample_quote,
             "study_status": m.study_status,
             "can_index": m.can_index,
+            "chunk_count": m.chunk_count,
             "is_sample": m.is_sample,
             "created_at": m.created_at,
         }
@@ -185,6 +186,7 @@ def add_material(
     is_sample=None,
     study_status="Belum dibuka",
     can_index=True,
+    pdf_bytes=None,
 ):
     return _mat_service.create_material(
         course_id=course_id,
@@ -196,6 +198,7 @@ def add_material(
         is_sample=is_sample,
         study_status=study_status,
         can_index=can_index,
+        pdf_bytes=pdf_bytes,
         db_path=_active_db(),
     )
 
@@ -212,8 +215,9 @@ def search_materials(course_id, query, limit=config.MAX_SEARCH_RESULTS):
             "course_name": h.material.course_name,
             "course_color": h.material.course_color,
             "title": h.material.title,
-            "sample_page": h.material.sample_page,
-            "sample_quote": h.material.sample_quote,
+            "sample_page": h.page_number,
+            "sample_quote": h.quote or h.material.sample_quote,
+            "source_mode": h.source_mode,
             "score": h.score,
         }
         for h in _search_service.search_materials(course_id, query, limit=limit, db_path=_active_db())

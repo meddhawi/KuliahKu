@@ -1,75 +1,254 @@
-"""Penyimpanan lokal KuliahKu. Semua waktu dalam basis data menggunakan UTC."""
+"""Facade kompatibilitas mundur untuk modul lama `storage.py`.
 
-import sqlite3
-from contextlib import closing
-from datetime import datetime, timezone
-from pathlib import Path
+Implementasi nyata berada pada paket `backend/` (config, db, repositories, services).
+"""
 
-DATABASE = Path(__file__).resolve().parent / "data" / "kuliahku.sqlite3"
-STATUSES = ("To Do", "In Progress", "Completed")
+from backend import config, db
+from backend.services import courses as _course_service
+from backend.services import materials as _mat_service
+from backend.services import references as _ref_service
+from backend.services import search as _search_service
+from backend.services import seed as _seed_service
+from backend.services import tasks as _task_service
+
+DATABASE = config.DEFAULT_DATABASE
+STATUSES = config.STATUSES
+
+
+def _active_db():
+    return DATABASE
 
 
 def connect():
-    DATABASE.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(DATABASE)
-    db.row_factory = sqlite3.Row
-    db.execute("PRAGMA foreign_keys = ON")
-    return db
+    return db.connect(_active_db())
 
 
 def initialize():
-    with closing(connect()) as db, db:
-        db.executescript("""
-            CREATE TABLE IF NOT EXISTS courses (
-                id INTEGER PRIMARY KEY,
-                name TEXT NOT NULL UNIQUE
-            );
-            CREATE TABLE IF NOT EXISTS tasks (
-                id INTEGER PRIMARY KEY,
-                course_id INTEGER NOT NULL REFERENCES courses(id),
-                title TEXT NOT NULL CHECK (length(trim(title)) > 0),
-                due_at TEXT,
-                status TEXT NOT NULL DEFAULT 'To Do'
-                    CHECK (status IN ('To Do', 'In Progress', 'Completed')),
-                completed_at TEXT
-            );
-        """)
-        db.executemany("INSERT OR IGNORE INTO courses(name) VALUES (?)",
-                       [("PPPTIK",), ("Basis Data",)])
+    return db.initialize(_active_db())
 
 
 def courses():
-    with closing(connect()) as db:
-        return db.execute("SELECT id, name FROM courses ORDER BY name").fetchall()
+    return [{"id": c.id, "name": c.name, "color": c.color} for c in _course_service.list_courses(_active_db())]
 
 
-def add_task(course_id, title, due_at=None):
-    if not title.strip():
-        raise ValueError("Isi judul tugas terlebih dahulu.")
-    if due_at is not None and due_at.utcoffset() is None:
-        raise ValueError("Tenggat perlu zona waktu.")
-    due = due_at.astimezone(timezone.utc).isoformat() if due_at else None
-    with closing(connect()) as db, db:
-        db.execute("INSERT INTO tasks(course_id, title, due_at) VALUES (?, ?, ?)",
-                   (course_id, title.strip(), due))
+def course_stats():
+    return [
+        {
+            "id": s.id,
+            "name": s.name,
+            "color": s.color,
+            "total_tasks": s.total_tasks,
+            "completed_tasks": s.completed_tasks,
+            "material_count": s.material_count,
+        }
+        for s in _course_service.list_course_stats(_active_db())
+    ]
+
+
+def add_course(name, color=None):
+    return _course_service.create_course(name, color=color, db_path=_active_db())
+
+
+def delete_course(course_id):
+    return _course_service.delete_course(course_id, db_path=_active_db())
+
+
+def add_task(course_id, title, due_at=None, notes="", weight=0.0, assessment_type="Tugas", source_url=""):
+    return _task_service.create_task(
+        course_id,
+        title,
+        due_at=due_at,
+        notes=notes,
+        weight=weight,
+        assessment_type=assessment_type,
+        source_url=source_url,
+        db_path=_active_db(),
+    )
 
 
 def tasks(course_id):
-    with closing(connect()) as db:
-        return db.execute("""
-            SELECT id, title, due_at, status, completed_at FROM tasks
-            WHERE course_id = ?
-            ORDER BY status = 'Completed', due_at IS NULL, due_at, id
-        """, (course_id,)).fetchall()
+    return [
+        {
+            "id": t.id,
+            "title": t.title,
+            "notes": t.notes,
+            "due_at": t.due_at,
+            "status": t.status,
+            "completed_at": t.completed_at,
+            "weight": t.weight,
+            "assessment_type": t.assessment_type,
+            "source_url": t.source_url,
+        }
+        for t in _task_service.list_tasks(course_id=course_id, db_path=_active_db())
+    ]
+
+
+def all_tasks(course_id=None, status=None, overdue_only=False, sort_by="deadline"):
+    return [
+        {
+            "id": t.id,
+            "course_id": t.course_id,
+            "course_name": t.course_name,
+            "course_color": t.course_color,
+            "title": t.title,
+            "notes": t.notes,
+            "due_at": t.due_at,
+            "status": t.status,
+            "completed_at": t.completed_at,
+            "ref_count": t.ref_count,
+            "weight": t.weight,
+            "assessment_type": t.assessment_type,
+            "source_url": t.source_url,
+        }
+        for t in _task_service.list_tasks(
+            course_id=course_id,
+            status=status,
+            overdue_only=overdue_only,
+            sort_by=sort_by,
+            db_path=_active_db(),
+        )
+    ]
+
+
+def get_task(task_id):
+    t = _task_service.get_task(task_id, db_path=_active_db())
+    if not t:
+        return None
+    return {
+        "id": t.id,
+        "course_id": t.course_id,
+        "course_name": t.course_name,
+        "course_color": t.course_color,
+        "title": t.title,
+        "notes": t.notes,
+        "due_at": t.due_at,
+        "status": t.status,
+        "completed_at": t.completed_at,
+        "ref_count": t.ref_count,
+        "weight": t.weight,
+        "assessment_type": t.assessment_type,
+        "source_url": t.source_url,
+    }
+
+
+def update_task(task_id, course_id, title, due_at=None, notes="", weight=0.0, assessment_type="Tugas", source_url=""):
+    return _task_service.update_task(
+        task_id,
+        course_id,
+        title,
+        due_at=due_at,
+        notes=notes,
+        weight=weight,
+        assessment_type=assessment_type,
+        source_url=source_url,
+        db_path=_active_db(),
+    )
+
+
+def delete_task(task_id):
+    return _task_service.delete_task(task_id, db_path=_active_db())
 
 
 def set_status(task_id, status):
-    if status not in STATUSES:
-        raise ValueError("Status tugas tidak dikenal.")
-    with closing(connect()) as db, db:
-        db.execute("""
-            UPDATE tasks SET status = ?, completed_at = CASE
-                WHEN ? = 'Completed' THEN COALESCE(completed_at, ?)
-                ELSE NULL END
-            WHERE id = ?
-        """, (status, status, datetime.now(timezone.utc).isoformat(), task_id))
+    return _task_service.change_status(task_id, status, db_path=_active_db())
+
+
+def materials(course_id=None):
+    return [
+        {
+            "id": m.id,
+            "course_id": m.course_id,
+            "course_name": m.course_name,
+            "course_color": m.course_color,
+            "title": m.title,
+            "filename": m.filename,
+            "file_size_bytes": m.file_size_bytes,
+            "page_count": m.page_count,
+            "sample_page": m.sample_page,
+            "sample_quote": m.sample_quote,
+            "study_status": m.study_status,
+            "can_index": m.can_index,
+            "is_sample": m.is_sample,
+            "created_at": m.created_at,
+        }
+        for m in _mat_service.list_materials(course_id=course_id, db_path=_active_db())
+    ]
+
+
+def add_material(
+    course_id,
+    title,
+    filename="",
+    page_count=1,
+    sample_page=1,
+    sample_quote="",
+    is_sample=None,
+    study_status="Belum dibuka",
+    can_index=True,
+):
+    return _mat_service.create_material(
+        course_id=course_id,
+        title=title,
+        filename=filename,
+        page_count=page_count,
+        sample_page=sample_page,
+        sample_quote=sample_quote,
+        is_sample=is_sample,
+        study_status=study_status,
+        can_index=can_index,
+        db_path=_active_db(),
+    )
+
+
+def delete_material(material_id):
+    return _mat_service.delete_material(material_id, db_path=_active_db())
+
+
+def search_materials(course_id, query, limit=config.MAX_SEARCH_RESULTS):
+    return [
+        {
+            "id": h.material.id,
+            "course_id": h.material.course_id,
+            "course_name": h.material.course_name,
+            "course_color": h.material.course_color,
+            "title": h.material.title,
+            "sample_page": h.material.sample_page,
+            "sample_quote": h.material.sample_quote,
+            "score": h.score,
+        }
+        for h in _search_service.search_materials(course_id, query, limit=limit, db_path=_active_db())
+    ]
+
+
+def task_references(task_id):
+    return [
+        {
+            "id": r.id,
+            "task_id": r.task_id,
+            "material_id": r.material_id,
+            "course_name": r.course_name,
+            "material_title": r.material_title,
+            "page_number": r.page_number,
+            "quote": r.quote,
+            "created_at": r.created_at,
+        }
+        for r in _ref_service.list_references(task_id, db_path=_active_db())
+    ]
+
+
+def save_task_reference(task_id, material_id, course_name, material_title, page_number, quote):
+    return _ref_service.save_reference(
+        task_id, material_id, course_name, material_title, page_number, quote, db_path=_active_db()
+    )
+
+
+def delete_task_reference(ref_id):
+    return _ref_service.delete_reference(ref_id, db_path=_active_db())
+
+
+def seed_demo_if_first_run():
+    return _seed_service.seed_demo_if_first_run(db_path=_active_db())
+
+
+def reset_demo_data():
+    return _seed_service.reset_demo_data(db_path=_active_db())

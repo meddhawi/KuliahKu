@@ -1,0 +1,1 @@
+"""Halaman utama aplikasi KuliahKu."""

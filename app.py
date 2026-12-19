@@ -1,49 +1,49 @@
-from datetime import datetime, time
-from zoneinfo import ZoneInfo
+"""Entrypoint tipis frontend KuliahKu (Streamlit)."""
 
 import streamlit as st
 
-import storage
+from backend import db
+from backend.services import seed as seed_service
+from frontend import state
+from frontend.components.layout import render_footer, render_topbar
+from frontend.modals.task_form import open_edit_task_modal
+from frontend.pages import beranda, login, mata_kuliah, pencarian, pustaka, tugas
+from frontend.theme import build_css
 
-WIB = ZoneInfo("Asia/Jakarta")
-def save_status(task_id, widget_key):
-    storage.set_status(task_id, st.session_state[widget_key])
+_ROUTES = {
+    "Beranda": beranda.render,
+    "Tugas": tugas.render,
+    "Mata kuliah": mata_kuliah.render,
+    "Pustaka": pustaka.render,
+    "Pencarian": pencarian.render,
+}
 
 
-st.set_page_config(page_title="KuliahKu")
-storage.initialize()
-st.title("KuliahKu")
-names = {row["id"]: row["name"] for row in storage.courses()}
-course = st.selectbox("Mata kuliah", list(names), format_func=names.get)
+def main() -> None:
+    st.set_page_config(page_title="KuliahKu", layout="wide", initial_sidebar_state="collapsed")
+    db.initialize()
+    seed_service.seed_demo_if_first_run()
+    state.init_state()
+    state.apply_pending_resets()
 
-with st.form("new_task", clear_on_submit=True):
-    st.subheader("Tambah tugas")
-    title = st.text_input("Judul tugas")
-    day = st.date_input("Tanggal tenggat (opsional)", value=None)
-    hour = st.time_input("Jam tenggat (WIB)", value=time(23, 59))
-    if st.form_submit_button("Simpan tugas"):
-        try:
-            storage.add_task(course, title, datetime.combine(day, hour, WIB) if day else None)
-        except ValueError as error:
-            st.error(str(error))
-        else:
-            st.success("Tugas tersimpan.")
+    st.markdown(build_css(state.get_theme_mode()), unsafe_allow_html=True)
+    state.flush_toast()
 
-st.subheader("Daftar tugas")
-rows = storage.tasks(course)
-if not rows:
-    st.info("Belum ada tugas untuk mata kuliah ini.")
-for row in rows:
-    with st.container(border=True):
-        st.text(row["title"])
-        deadline = "Belum terkonfirmasi"
-        if row["due_at"]:
-            local = datetime.fromisoformat(row["due_at"]).astimezone(WIB)
-            deadline = local.strftime("%d/%m/%Y %H:%M WIB")
-        st.caption(f"Tenggat · {deadline}")
-        key = f"status_{row['id']}"
-        st.selectbox(
-            "Status", storage.STATUSES,
-            index=storage.STATUSES.index(row["status"]),
-            key=key, on_change=save_status, args=(row["id"], key),
-        )
+    if not state.is_logged_in():
+        login.render()
+        return
+
+    render_topbar()
+
+    pending = state.pop_modal()
+    if pending and pending[0] == "edit_task":
+        open_edit_task_modal(pending[1])
+
+    page_renderer = _ROUTES.get(st.session_state["page"], beranda.render)
+    page_renderer()
+
+    render_footer()
+
+
+if __name__ == "__main__":
+    main()
